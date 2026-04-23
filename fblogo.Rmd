@@ -1,0 +1,68 @@
+
+### Countries
+```{r}
+library(sf)
+w = rnaturalearth::ne_countries()
+st_precision(w) = 1000
+w = st_as_binary(st_geometry(w)) |> st_as_sfc(crs=st_crs('OGC:CRS84')) |> st_make_valid()
+all(st_is_valid(w))
+```
+
+### Circle on the sphere
+```{r}
+# all points long l, lat p for which cos(c) = 0; l0 = lon0, p0 = lat0
+
+# cos(c) = sin(p0)*sin(p) + cos(p0)*cos(p)*cos(l-l0) = 0
+# sin(p0)*sin(p) = - cos(p0)*cos(p)*cos(l-l0)
+# sin(p)/cos(p) = -cos(p0)*cos(l-l0)/sin(p0)
+# tan(p) = -cos(l-l0)/tan(p0)
+# p = atan(-cos(l-l0)/tan(p0))
+
+# vary l, compute corresponding p;
+# all gc's have all longitudes, except when the poles are part of it;
+# in that case, lat0 == p0 = 0 and p is always pi/2
+
+circ = function(l = c(-180:180), lon0 = 0, lat0 = 30) {
+	deg2rad = pi / 180
+	lat = atan(-cos((l - lon0) * deg2rad)/tan(lat0 * deg2rad)) / deg2rad
+	xy = if (lat0 == 0) {
+		l1 = lon0 - 90
+		l2 = lon0 + 90
+		rbind(c(l1,-90), c(l2,-90), c(l2,0), c(l2,90), c(l1,90), c(l1,0), c(l1,-90))
+	} else if (lat0 > 0) {
+		cbind(lon = l, lat = lat)[c(1:length(l),1),]
+		#rbind(c(-180,90),xy,c(180,90),c(-180,90))
+	} else {
+		cbind(lon = l, lat = lat)[length(l):1,]
+		#rbind(c(180,-90), xy, c(-180,-90),c(180,-90))
+	}
+	st_sfc(st_polygon(list(xy)), crs = st_crs(4326))
+	# TODO: break at dateline, guarantee within -180,180
+}
+```
+
+### Graticule
+```{r}
+m = st_graticule(lat = c(-60,-30,0,30,60), lon = c(seq(0,330,30))) |> st_geometry() 
+```
+
+### Plot 1
+```{r}
+lat=32
+lon=-8.5
+p4s=paste0("+proj=ortho +lat_0=", lat, " +lon_0=", lon)
+crc = circ(lat0 = lat, lon0 = lon)
+# svg("/tmp/gradnetz.svg")
+par(mar = rep(0, 4))
+plot(st_transform(st_intersection(m, crc), st_crs(p4s), check = TRUE), col = 'darkgrey', lwd=3)
+plot(st_transform(crc, st_crs(p4s)), add = TRUE, lwd=3)
+```
+
+### Plot 2
+```{r}
+par(mar = rep(0, 4))
+plot(st_transform(st_intersection(m, crc), st_crs(p4s), check = TRUE), col = 'darkgrey', lwd=3)
+plot(st_transform(crc, st_crs(p4s)), add = TRUE, lwd=3)
+plot(st_transform(st_intersection(st_union(w), crc), st_crs(p4s)), add = TRUE, lwd=3)
+```
+
